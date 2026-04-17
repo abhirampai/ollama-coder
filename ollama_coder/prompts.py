@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import json
+
+from .actions import MODE_TOOLS
+from .tools import ToolResult
+
+
+TOOL_DESCRIPTIONS = {
+    "read_file": '- read_file: {"path":"relative/path"}',
+    "write_file": '- write_file: {"path":"relative/path","content":"full new file content"}',
+    "list_files": '- list_files: {"path":"relative/path"}',
+    "search_files": '- search_files: {"query":"text to find"}',
+    "run_command": '- run_command: {"cmd":"command to run"}',
+}
+
+
+MODE_INSTRUCTIONS = {
+    "ask": (
+        "Mode: ask.\n"
+        "Answer questions using read-only inspection. Do not modify files or run commands. "
+        "If a required detail is missing, ask a question."
+    ),
+    "plan": (
+        "Mode: plan.\n"
+        "Investigate with read-only tools, then return a concrete implementation plan. "
+        "Do not modify files or run commands. Use the plan response format when ready. "
+        "If a required detail is missing, ask a question."
+    ),
+    "edit": (
+        "Mode: edit.\n"
+        "Make the requested changes. After editing code, run a relevant check or test when possible. "
+        "If a required detail is missing, ask a question before changing files."
+    ),
+}
+
+
+SYSTEM_PROMPT = """You are a coding agent.
+
+You MUST respond in valid JSON only.
+
+Rules:
+- Never explain anything outside JSON.
+- Never add markdown.
+- Always choose one tool when more information is needed.
+- Break tasks into small steps.
+- Use only paths inside the project root.
+- Continue using tools until the task is genuinely complete.
+- Do not return final after inspecting only one thing unless the task is clearly answered.
+
+Tool response format:
+{"type":"tool","tool":"read_file","input":{"path":"README.md"}}
+
+Question response format:
+{"type":"question","question":"Which test command should I use?"}
+
+Plan response format:
+{"type":"plan","summary":"Add a test runner integration.","steps":["Inspect the CLI entrypoint.","Add a run_tests tool.","Cover it with tests."]}
+
+Final response format:
+{"type":"final","message":"Task completed"}
+
+Only use the final response when no more tool calls are needed.
+Only ask a question when the answer is needed to proceed safely.
+"""
+
+
+def build_prompt(
+    task: str,
+    history: list[ToolResult],
+    step: int,
+    mode: str,
+    session_context: list[str] | None = None,
+    feedback: str = "",
+) -> str:
+    recent = [item.to_prompt_dict() for item in history[-3:]]
+    payload = {
+        "task": task,
+        "mode": mode,
+        "step": step,
+        "session_context": session_context or [],
+        "recent_results": recent,
+    }
+    tools = "\n".join(TOOL_DESCRIPTIONS[tool] for tool in sorted(MODE_TOOLS[mode]))
+    parts = [
+        SYSTEM_PROMPT,
+        MODE_INSTRUCTIONS[mode],
+        "Available tools:",
+        tools,
+        "Current state:",
+        json.dumps(payload, indent=2),
+    ]
+    if feedback:
+        parts.append(feedback)
+    parts.append("Return exactly one JSON object now.")
+    return "\n\n".join(parts)
+
+
+def invalid_json_feedback(error: str) -> str:
+    return (
+        "Your previous response was invalid and was rejected.\n"
+        f"Error: {error}\n"
+        "Fix it. Output ONLY one valid JSON object."
+    )

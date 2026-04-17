@@ -1,0 +1,12 @@
+[project]
+name = "ollama-coder"
+version = "0.1.0"
+description = "A deterministic local code agent loop for Ollama models."
+requires-python = ">=3.10"
+
+[project.scripts]
+ollama-coder = "ollama_coder.__main__:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
