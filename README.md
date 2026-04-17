@@ -33,6 +33,8 @@ By default the agent uses `qwen2.5-coder` through Ollama at
 `http://localhost:11434/v1`.
 The current working directory is passed to the model as the project root, so
 phrases like "this repo" and "this project" refer to the active sandbox.
+If Ollama returns an HTTP error or does not respond before `--timeout`, the CLI
+prints the error instead of sitting silently.
 
 Useful options:
 
@@ -43,6 +45,7 @@ python -m ollama_coder "fix the bug" --max-steps 30
 python -m ollama_coder "summarize the repo" --quiet
 python -m ollama_coder --mode ask "what does this project do?"
 python -m ollama_coder --mode plan "plan a test runner integration"
+python -m ollama_coder --model qwen3.5 --timeout 10 "what does this repo do?"
 ```
 
 By default the CLI prints each tool call and result as the agent works, similar

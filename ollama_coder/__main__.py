@@ -28,6 +28,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=0.2, help="Sampling temperature.")
     parser.add_argument("--top-p", type=float, default=0.9, help="Ollama top_p option.")
     parser.add_argument(
+        "--timeout",
+        type=float,
+        default=30.0,
+        help="Seconds to wait for each Ollama response before showing an error.",
+    )
+    parser.add_argument(
         "--repeat-penalty",
         type=float,
         default=1.1,
@@ -45,6 +51,7 @@ def main() -> int:
         temperature=args.temperature,
         top_p=args.top_p,
         repeat_penalty=args.repeat_penalty,
+        timeout=args.timeout,
     )
     agent = LocalCodeAgent(
         llm=client,
@@ -54,11 +61,14 @@ def main() -> int:
     if args.task is None:
         return run_interactive(agent, args.quiet)
 
-    result = agent.run(
+    result = run_agent_once(
+        agent,
         args.task,
         on_event=None if args.quiet else print_event,
         ask_user=make_question_handler(args.quiet) if sys.stdin.isatty() else None,
     )
+    if result is None:
+        return 1
     if args.quiet:
         print(result)
     return 0
@@ -109,12 +119,15 @@ def run_interactive(agent: LocalCodeAgent, quiet: bool) -> int:
             print(f"Switched to {mode} mode.")
             continue
 
-        result = agent.run(
+        result = run_agent_once(
+            agent,
             task,
             on_event=None if quiet else print_event,
             ask_user=make_question_handler(quiet),
             session_context=session_context.as_prompt_items(),
         )
+        if result is None:
+            continue
         compacted = session_context.add(f"[{mode}] user: {task}")
         compacted = session_context.add(f"[{mode}] assistant: {result}") or compacted
         if compacted and not quiet:
@@ -131,6 +144,25 @@ def with_mode(agent: LocalCodeAgent, mode: str) -> LocalCodeAgent:
         mode=mode,
     )
     return LocalCodeAgent(llm=agent.llm, tools=agent.tools, config=config)
+
+
+def run_agent_once(
+    agent: LocalCodeAgent,
+    task: str,
+    on_event=None,
+    ask_user=None,
+    session_context: list[str] | None = None,
+) -> str | None:
+    try:
+        return agent.run(
+            task,
+            on_event=on_event,
+            ask_user=ask_user,
+            session_context=session_context,
+        )
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return None
 
 
 def print_banner() -> None:
