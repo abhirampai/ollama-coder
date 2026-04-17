@@ -114,6 +114,17 @@ class LocalCodeAgentTest(unittest.TestCase):
 
         self.assertIn("Earlier: use ask mode first.", llm.last_prompt)
 
+    def test_project_root_is_included_in_prompt(self):
+        llm = ScriptedLLM(['{"type":"final","message":"done"}'])
+
+        with TemporaryDirectory() as directory:
+            agent = LocalCodeAgent(llm=llm, tools=ToolRunner(Path(directory)))
+            agent.run("What is this repo about?")
+
+            self.assertIn(str(Path(directory).resolve()), llm.last_prompt)
+            self.assertIn('"project_root"', llm.last_prompt)
+            self.assertIn("Treat \"this repo\"", llm.last_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

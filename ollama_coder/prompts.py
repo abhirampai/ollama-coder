@@ -19,18 +19,21 @@ MODE_INSTRUCTIONS = {
     "ask": (
         "Mode: ask.\n"
         "Answer questions using read-only inspection. Do not modify files or run commands. "
-        "If a required detail is missing, ask a question."
+        "If the user asks about this repo, this project, or the codebase, inspect the project root. "
+        "If a required detail is missing after inspection, ask a question."
     ),
     "plan": (
         "Mode: plan.\n"
         "Investigate with read-only tools, then return a concrete implementation plan. "
         "Do not modify files or run commands. Use the plan response format when ready. "
-        "If a required detail is missing, ask a question."
+        "If the user asks about this repo, this project, or the codebase, inspect the project root. "
+        "If a required detail is missing after inspection, ask a question."
     ),
     "edit": (
         "Mode: edit.\n"
         "Make the requested changes. After editing code, run a relevant check or test when possible. "
-        "If a required detail is missing, ask a question before changing files."
+        "If the user asks about this repo, this project, or the codebase, inspect the project root. "
+        "If a required detail is missing after inspection, ask a question before changing files."
     ),
 }
 
@@ -45,6 +48,7 @@ Rules:
 - Always choose one tool when more information is needed.
 - Break tasks into small steps.
 - Use only paths inside the project root.
+- Treat "this repo", "the repo", "this project", and "the codebase" as the current project root.
 - Continue using tools until the task is genuinely complete.
 - Do not return final after inspecting only one thing unless the task is clearly answered.
 
@@ -61,7 +65,7 @@ Final response format:
 {"type":"final","message":"Task completed"}
 
 Only use the final response when no more tool calls are needed.
-Only ask a question when the answer is needed to proceed safely.
+Only ask a question when the answer is needed to proceed safely and cannot be discovered with the available tools.
 """
 
 
@@ -70,6 +74,7 @@ def build_prompt(
     history: list[ToolResult],
     step: int,
     mode: str,
+    project_root: str,
     session_context: list[str] | None = None,
     feedback: str = "",
 ) -> str:
@@ -77,6 +82,7 @@ def build_prompt(
     payload = {
         "task": task,
         "mode": mode,
+        "project_root": project_root,
         "step": step,
         "session_context": session_context or [],
         "recent_results": recent,

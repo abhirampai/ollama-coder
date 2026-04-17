@@ -31,6 +31,8 @@ python -m ollama_coder "inspect this project and summarize it"
 
 By default the agent uses `qwen2.5-coder` through Ollama at
 `http://localhost:11434/v1`.
+The current working directory is passed to the model as the project root, so
+phrases like "this repo" and "this project" refer to the active sandbox.
 
 Useful options:
 

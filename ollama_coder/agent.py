@@ -123,6 +123,7 @@ class LocalCodeAgent:
                 history=history,
                 step=step,
                 mode=self.config.mode,
+                project_root=str(self.tools.root),
                 session_context=session_context,
                 feedback=feedback,
             )
