@@ -33,6 +33,9 @@ By default the agent uses `qwen2.5-coder` through Ollama at
 `http://localhost:11434/v1`.
 The current working directory is passed to the model as the project root, so
 phrases like "this repo" and "this project" refer to the active sandbox.
+For repo overview questions, Ollama Coder automatically lists the project root
+and reads common project metadata such as `README.md` before asking the model to
+answer.
 If Ollama returns an HTTP error or does not respond before `--timeout`, the CLI
 prints the error instead of sitting silently.
 

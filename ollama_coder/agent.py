@@ -49,8 +49,8 @@ class LocalCodeAgent:
         ask_user: QuestionHandler | None = None,
         session_context: list[str] | None = None,
     ) -> str:
-        history: list[ToolResult] = []
         self._emit(on_event, AgentEvent("start", 0, f"{task} (mode: {self.config.mode})"))
+        history = self._bootstrap_history(task, on_event)
 
         for step in range(1, self.config.max_steps + 1):
             action = self._next_valid_action(task, history, step, on_event, session_context or [])
@@ -130,7 +130,10 @@ class LocalCodeAgent:
             response = self.llm.generate(prompt)
             validation = validate_action(response, allowed_tools=MODE_TOOLS[self.config.mode])
             if validation.ok and validation.action is not None:
-                return validation.action
+                policy_error = self._policy_error(task, history, validation.action)
+                if policy_error is None:
+                    return validation.action
+                validation = type(validation)(ok=False, error=policy_error)
 
             error = validation.error or "Invalid action."
             self._emit(
@@ -138,6 +141,49 @@ class LocalCodeAgent:
                 AgentEvent("retry", step, f"Attempt {attempt}: {error}"),
             )
             feedback = invalid_json_feedback(error)
+
+        return None
+
+    def _bootstrap_history(self, task: str, on_event: EventHandler | None) -> list[ToolResult]:
+        if not _is_repo_overview_task(task):
+            return []
+
+        history = []
+        for result in self._repo_context_results():
+            history.append(result)
+            self._emit(on_event, AgentEvent("result", 0, result.output, result=result))
+        return history[-self.config.history_limit :]
+
+    def _repo_context_results(self) -> list[ToolResult]:
+        results = [self.tools.list_files(".")]
+        for filename in ("README.md", "README", "pyproject.toml", "package.json"):
+            candidate = self.tools.root / filename
+            if candidate.is_file():
+                results.append(self.tools.read_file(filename))
+                break
+        return results
+
+    def _policy_error(
+        self,
+        task: str,
+        history: list[ToolResult],
+        action: dict[str, Any],
+    ) -> str | None:
+        action_type = action["type"]
+        if action_type == "plan" and self.config.mode != "plan":
+            return "Plan responses are only allowed in plan mode. Use tools or final in this mode."
+
+        if action_type == "question" and _is_repo_overview_task(task):
+            return (
+                "Do not ask what the current repo is about. The project root and file tools "
+                "are available; inspect README or project files instead."
+            )
+
+        if action_type == "final" and self.config.mode == "ask" and _is_generic_final(action["message"]):
+            return "Ask mode final answers must answer the user's question, not say the task is complete."
+
+        if action_type in {"final", "plan"} and _is_repo_overview_task(task) and not _has_file_context(history):
+            return "Inspect the project root or README before answering questions about the current repo."
 
         return None
 
@@ -151,3 +197,27 @@ class LocalCodeAgent:
     def _emit(on_event: EventHandler | None, event: AgentEvent) -> None:
         if on_event is not None:
             on_event(event)
+
+
+def _is_repo_overview_task(task: str) -> bool:
+    normalized = task.lower()
+    subject_terms = ("repo", "repository", "project", "codebase")
+    overview_terms = ("about", "overview", "purpose", "what is", "what's", "summarize", "summary")
+    return any(term in normalized for term in subject_terms) and any(
+        term in normalized for term in overview_terms
+    )
+
+
+def _has_file_context(history: list[ToolResult]) -> bool:
+    return any(result.ok and result.tool in {"read_file", "list_files", "search_files"} for result in history)
+
+
+def _is_generic_final(message: str) -> bool:
+    normalized = " ".join(message.lower().strip().split())
+    return normalized in {
+        "done",
+        "task completed",
+        "completed",
+        "finished",
+        "ok",
+    }

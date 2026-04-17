@@ -125,6 +125,92 @@ class LocalCodeAgentTest(unittest.TestCase):
             self.assertIn('"project_root"', llm.last_prompt)
             self.assertIn("Treat \"this repo\"", llm.last_prompt)
 
+    def test_repo_overview_reads_context_before_prompting_model(self):
+        llm = ScriptedLLM(
+            ['{"type":"final","message":"This repo is a local Ollama coding agent."}']
+        )
+
+        with TemporaryDirectory() as directory:
+            Path(directory, "README.md").write_text("# Ollama Coder\n\nLocal code agent.", encoding="utf-8")
+            events = []
+            agent = LocalCodeAgent(
+                llm=llm,
+                tools=ToolRunner(Path(directory)),
+                config=AgentConfig(mode="ask"),
+            )
+            result = agent.run("What is the current repo about?", on_event=events.append)
+
+        self.assertIn("local Ollama coding agent", result)
+        self.assertIn("Ollama Coder", llm.last_prompt)
+        self.assertEqual(events[0].kind, "start")
+        self.assertIn("read_file", [event.result.tool for event in events if event.result])
+
+    def test_repo_overview_rejects_discoverable_question(self):
+        llm = ScriptedLLM(
+            [
+                '{"type":"question","question":"What is this repo about?"}',
+                '{"type":"final","message":"This repo is an Ollama coding agent."}',
+            ]
+        )
+
+        with TemporaryDirectory() as directory:
+            Path(directory, "README.md").write_text("# Ollama Coder", encoding="utf-8")
+            events = []
+            agent = LocalCodeAgent(
+                llm=llm,
+                tools=ToolRunner(Path(directory)),
+                config=AgentConfig(mode="ask"),
+            )
+            result = agent.run(
+                "What is the current repo about?",
+                on_event=events.append,
+                ask_user=lambda question: "you should not ask",
+            )
+
+        self.assertIn("Ollama coding agent", result)
+        self.assertIn("retry", [event.kind for event in events])
+        self.assertNotIn("question", [event.kind for event in events])
+
+    def test_ask_mode_rejects_generic_final(self):
+        llm = ScriptedLLM(
+            [
+                '{"type":"final","message":"Task completed"}',
+                '{"type":"final","message":"This repo is a local code agent."}',
+            ]
+        )
+
+        with TemporaryDirectory() as directory:
+            events = []
+            agent = LocalCodeAgent(
+                llm=llm,
+                tools=ToolRunner(Path(directory)),
+                config=AgentConfig(mode="ask"),
+            )
+            result = agent.run("What is the current repo about?", on_event=events.append)
+
+        self.assertEqual(result, "This repo is a local code agent.")
+        self.assertIn("retry", [event.kind for event in events])
+
+    def test_edit_mode_rejects_plan_action(self):
+        llm = ScriptedLLM(
+            [
+                '{"type":"plan","summary":"Inspect files.","steps":["Read README."]}',
+                '{"type":"final","message":"I need to inspect files before editing."}',
+            ]
+        )
+
+        with TemporaryDirectory() as directory:
+            events = []
+            agent = LocalCodeAgent(
+                llm=llm,
+                tools=ToolRunner(Path(directory)),
+                config=AgentConfig(mode="edit"),
+            )
+            result = agent.run("What is the current repo about?", on_event=events.append)
+
+        self.assertIn("inspect files", result)
+        self.assertIn("retry", [event.kind for event in events])
+
 
 if __name__ == "__main__":
     unittest.main()
