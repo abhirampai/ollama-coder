@@ -118,6 +118,10 @@ class LocalCodeAgent:
     ) -> dict[str, Any] | None:
         feedback = ""
         for attempt in range(1, self.config.max_retries + 1):
+            self._emit(
+                on_event,
+                AgentEvent("thinking", step, f"Requesting model action (attempt {attempt})."),
+            )
             prompt = build_prompt(
                 task=task,
                 history=history,
@@ -128,10 +132,20 @@ class LocalCodeAgent:
                 feedback=feedback,
             )
             response = self.llm.generate(prompt)
+            self._emit(on_event, AgentEvent("model_response", step, response))
             validation = validate_action(response, allowed_tools=MODE_TOOLS[self.config.mode])
             if validation.ok and validation.action is not None:
                 policy_error = self._policy_error(task, history, validation.action)
                 if policy_error is None:
+                    self._emit(
+                        on_event,
+                        AgentEvent(
+                            "accepted",
+                            step,
+                            f'Accepted {validation.action["type"]} action.',
+                            action=validation.action,
+                        ),
+                    )
                     return validation.action
                 validation = type(validation)(ok=False, error=policy_error)
 

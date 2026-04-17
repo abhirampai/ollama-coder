@@ -25,6 +25,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Agent mode: ask and plan are read-only; edit can modify files and run commands.",
     )
     parser.add_argument("--quiet", action="store_true", help="Only print the final answer.")
+    parser.add_argument(
+        "--show-thinking",
+        action="store_true",
+        help="Show model action proposals and control-loop decisions.",
+    )
     parser.add_argument("--temperature", type=float, default=0.2, help="Sampling temperature.")
     parser.add_argument("--top-p", type=float, default=0.9, help="Ollama top_p option.")
     parser.add_argument(
@@ -59,12 +64,12 @@ def main() -> int:
         config=AgentConfig(max_steps=args.max_steps, mode=args.mode),
     )
     if args.task is None:
-        return run_interactive(agent, args.quiet)
+        return run_interactive(agent, args.quiet, args.show_thinking)
 
     result = run_agent_once(
         agent,
         args.task,
-        on_event=None if args.quiet else print_event,
+        on_event=None if args.quiet else make_event_printer(args.show_thinking),
         ask_user=make_question_handler(args.quiet) if sys.stdin.isatty() else None,
     )
     if result is None:
@@ -74,7 +79,7 @@ def main() -> int:
     return 0
 
 
-def run_interactive(agent: LocalCodeAgent, quiet: bool) -> int:
+def run_interactive(agent: LocalCodeAgent, quiet: bool, show_thinking: bool) -> int:
     mode = agent.config.mode
     session_context = SessionContext()
     print_banner()
@@ -94,11 +99,16 @@ def run_interactive(agent: LocalCodeAgent, quiet: bool) -> int:
         if task in {"/exit", "/quit"}:
             return 0
         if task == "/help":
-            print("Type a coding task, /ask, /plan, /edit, /mode, /context, /compact, /clear, or /exit.")
+            print("Type a coding task, /ask, /plan, /edit, /thinking, /mode, /context, /compact, /clear, or /exit.")
             continue
         if task == "/mode":
             print(f"Current mode: {mode}")
             print("ask: read-only answers. plan: read-only implementation plans. edit: writes files and runs commands.")
+            continue
+        if task == "/thinking":
+            show_thinking = not show_thinking
+            state = "on" if show_thinking else "off"
+            print(f"Model thinking trace is {state}.")
             continue
         if task == "/context":
             print_context(session_context)
@@ -122,7 +132,7 @@ def run_interactive(agent: LocalCodeAgent, quiet: bool) -> int:
         result = run_agent_once(
             agent,
             task,
-            on_event=None if quiet else print_event,
+            on_event=None if quiet else make_event_printer(show_thinking),
             ask_user=make_question_handler(quiet),
             session_context=session_context.as_prompt_items(),
         )
@@ -177,9 +187,24 @@ def print_banner() -> None:
     )
 
 
-def print_event(event: AgentEvent) -> None:
+def make_event_printer(show_thinking: bool):
+    def print_event(event: AgentEvent) -> None:
+        if event.kind in {"thinking", "model_response", "accepted"} and not show_thinking:
+            return
+        print_event_line(event)
+
+    return print_event
+
+
+def print_event_line(event: AgentEvent) -> None:
     if event.kind == "start":
         print(f"Task: {event.message}")
+    elif event.kind == "thinking":
+        print(f"[{event.step}] thinking: {event.message}")
+    elif event.kind == "model_response":
+        print(f"[{event.step}] model: {_preview(event.message, limit=1000)}")
+    elif event.kind == "accepted":
+        print(f"[{event.step}] accepted: {event.message}")
     elif event.kind == "action" and event.action is not None:
         tool = event.action["tool"]
         tool_input = json.dumps(event.action["input"], ensure_ascii=True)

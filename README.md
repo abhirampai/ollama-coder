@@ -49,13 +49,19 @@ python -m ollama_coder "summarize the repo" --quiet
 python -m ollama_coder --mode ask "what does this project do?"
 python -m ollama_coder --mode plan "plan a test runner integration"
 python -m ollama_coder --model qwen3.5 --timeout 10 "what does this repo do?"
+python -m ollama_coder --show-thinking "fix the failing tests"
 ```
 
 By default the CLI prints each tool call and result as the agent works, similar
 to Claude Code or Qwen Code. Use `--quiet` when you only want the final message.
 In interactive mode, type `/ask`, `/plan`, or `/edit` to switch modes. Type
-`/context` to see what the agent remembers, `/compact` to compact it manually,
-`/clear` to clear that session context, and `/exit` or `/quit` to leave.
+`/thinking` to toggle the model decision trace, `/context` to see what the agent
+remembers, `/compact` to compact it manually, `/clear` to clear that session
+context, and `/exit` or `/quit` to leave.
+
+`--show-thinking` and `/thinking` show the model's visible action proposals and
+the control loop's accept/reject decisions. This is a decision trace, not hidden
+chain-of-thought.
 
 ## Modes
 

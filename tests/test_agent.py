@@ -41,6 +41,9 @@ class LocalCodeAgentTest(unittest.TestCase):
 
         self.assertEqual([event.kind for event in events].count("action"), 2)
         self.assertEqual(events[-1].kind, "final")
+        self.assertIn("thinking", [event.kind for event in events])
+        self.assertIn("model_response", [event.kind for event in events])
+        self.assertIn("accepted", [event.kind for event in events])
 
     def test_continues_after_invalid_retry_exhaustion(self):
         llm = ScriptedLLM(
