@@ -65,7 +65,10 @@ class LocalCodeAgentTest(unittest.TestCase):
 
         self.assertEqual(result, "recovered")
         self.assertIn("retry", [event.kind for event in events])
-        self.assertIn("result", [event.kind for event in events])
+        self.assertIn("validation_failed", [event.kind for event in events])
+        validation_event = next(event for event in events if event.kind == "validation_failed")
+        self.assertIn("Response was not valid JSON", validation_event.message)
+        self.assertNotIn("Model did not produce a valid action", validation_event.message)
 
     def test_questions_are_answered_and_loop_continues(self):
         llm = ScriptedLLM(

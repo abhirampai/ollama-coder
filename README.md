@@ -38,6 +38,8 @@ and reads common project metadata such as `README.md` before asking the model to
 answer.
 If Ollama returns an HTTP error or does not respond before `--timeout`, the CLI
 prints the error instead of sitting silently.
+If the model returns invalid JSON too many times, the CLI prints the last
+validation error and retries with that feedback in context.
 
 Useful options:
 

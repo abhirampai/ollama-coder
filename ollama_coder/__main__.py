@@ -214,6 +214,8 @@ def print_event_line(event: AgentEvent) -> None:
         print(f"[{event.step}] <- {event.result.tool} {status}: {_preview(event.result.output)}")
     elif event.kind == "retry":
         print(f"[{event.step}] retry: {event.message}")
+    elif event.kind == "validation_failed":
+        print(f"[{event.step}] validation: {_preview(event.message)}")
     elif event.kind == "question":
         print(f"Question: {event.message}")
     elif event.kind == "plan":

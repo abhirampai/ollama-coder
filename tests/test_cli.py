@@ -37,7 +37,15 @@ class CliEventPrinterTest(unittest.TestCase):
         self.assertIn("model:", text)
         self.assertIn("accepted:", text)
 
+    def test_prints_validation_failed_event(self):
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            printer = make_event_printer(False)
+            printer(AgentEvent("validation_failed", 1, "Invalid model output after retry limit."))
+
+        self.assertIn("[1] validation: Invalid model output", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
-

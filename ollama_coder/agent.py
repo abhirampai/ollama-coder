@@ -30,6 +30,12 @@ class AgentEvent:
     result: ToolResult | None = None
 
 
+@dataclass(frozen=True)
+class ActionDecision:
+    action: dict[str, Any] | None
+    error: str | None = None
+
+
 EventHandler = Callable[[AgentEvent], None]
 QuestionHandler = Callable[[str], str | None]
 
@@ -53,16 +59,22 @@ class LocalCodeAgent:
         history = self._bootstrap_history(task, on_event)
 
         for step in range(1, self.config.max_steps + 1):
-            action = self._next_valid_action(task, history, step, on_event, session_context or [])
+            decision = self._next_valid_action(task, history, step, on_event, session_context or [])
+            action = decision.action
             if action is None:
+                output = (
+                    "Invalid model output after retry limit. "
+                    f"Last error: {decision.error or 'unknown validation error'}. "
+                    "Retrying with this feedback in context."
+                )
                 result = ToolResult(
                     tool="validation",
                     ok=False,
-                    output="Model did not produce a valid action. Continuing with stricter feedback.",
+                    output=output,
                 )
                 history.append(result)
                 history = history[-self.config.history_limit :]
-                self._emit(on_event, AgentEvent("result", step, result.output, result=result))
+                self._emit(on_event, AgentEvent("validation_failed", step, result.output, result=result))
                 continue
 
             if action["type"] == "final":
@@ -115,8 +127,9 @@ class LocalCodeAgent:
         step: int,
         on_event: EventHandler | None,
         session_context: list[str],
-    ) -> dict[str, Any] | None:
+    ) -> ActionDecision:
         feedback = ""
+        last_error = None
         for attempt in range(1, self.config.max_retries + 1):
             self._emit(
                 on_event,
@@ -146,17 +159,18 @@ class LocalCodeAgent:
                             action=validation.action,
                         ),
                     )
-                    return validation.action
+                    return ActionDecision(action=validation.action)
                 validation = type(validation)(ok=False, error=policy_error)
 
             error = validation.error or "Invalid action."
+            last_error = error
             self._emit(
                 on_event,
                 AgentEvent("retry", step, f"Attempt {attempt}: {error}"),
             )
             feedback = invalid_json_feedback(error)
 
-        return None
+        return ActionDecision(action=None, error=last_error)
 
     def _bootstrap_history(self, task: str, on_event: EventHandler | None) -> list[ToolResult]:
         if not _is_repo_overview_task(task):
