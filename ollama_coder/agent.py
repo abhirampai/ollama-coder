@@ -203,8 +203,14 @@ class LocalCodeAgent:
 
     @staticmethod
     def _format_plan(action: dict[str, Any]) -> str:
-        lines = [action["summary"].strip()]
+        lines = ["Plan:"]
         lines.extend(f"{index}. {step.strip()}" for index, step in enumerate(action["steps"], start=1))
+        if action["files"]:
+            lines.append("Files: " + ", ".join(action["files"]))
+        if action["edits"]:
+            lines.append("Edits:")
+            for edit in action["edits"]:
+                lines.append(f'- {edit["file"]}: {edit["intent"]} ({edit["location_hint"]})')
         return "\n".join(lines)
 
     @staticmethod

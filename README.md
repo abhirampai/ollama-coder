@@ -67,7 +67,7 @@ chain-of-thought.
 
 - `ask`: read-only mode for questions. The agent can list, read, and search files.
 - `plan`: read-only mode for implementation planning. The agent can inspect files and must return a concrete plan.
-- `edit`: coding mode. The agent can read, search, write files, and run guarded shell commands.
+- `edit`: coding mode. The agent can read, search, create new files, patch existing files with FIM, and run guarded shell commands.
 
 Mode restrictions are enforced during action validation, so the model cannot
 write files or run commands in `ask` or `plan` mode.
@@ -86,7 +86,7 @@ same agent run with that answer in context.
 Plan mode has a structured plan response:
 
 ```json
-{"type":"plan","summary":"Add test runner integration.","steps":["Inspect the CLI.","Add the tool.","Cover it with tests."]}
+{"type":"plan","steps":["Inspect the CLI.","Add the tool.","Cover it with tests."],"files":["ollama_coder/__main__.py"],"edits":[{"file":"ollama_coder/__main__.py","intent":"Add a test runner flag","location_hint":"build_parser"}]}
 ```
 
 The CLI renders this as readable plan output instead of treating it like a
@@ -112,12 +112,17 @@ The model may request only these actions:
 
 ```json
 {"type":"tool","tool":"read_file","input":{"path":"README.md"}}
-{"type":"tool","tool":"write_file","input":{"path":"notes.txt","content":"hello"}}
+{"type":"tool","tool":"fim_edit","input":{"path":"app.py","prefix":"def run():\n","middle":"    return 1\n","suffix":"\n"}}
+{"type":"tool","tool":"write_file","input":{"path":"new_file.txt","content":"hello"}}
 {"type":"tool","tool":"list_files","input":{"path":"."}}
 {"type":"tool","tool":"search_files","input":{"query":"TODO"}}
 {"type":"tool","tool":"run_command","input":{"cmd":"python -m unittest"}}
 {"type":"final","message":"Task completed"}
 ```
+
+Existing files must be changed with `fim_edit`, which requires exact `prefix`
+and `suffix` boundaries and applies only the supplied `middle`. `write_file`
+is create-only and rejects existing paths to avoid accidental full-file rewrites.
 
 Invalid JSON, unknown tools, unsafe paths, and blocked shell commands are
 rejected and sent back to the model as feedback. If the model exhausts its

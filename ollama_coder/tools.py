@@ -43,6 +43,13 @@ class ToolRunner:
                 return self.read_file(tool_input["path"])
             if tool == "write_file":
                 return self.write_file(tool_input["path"], tool_input["content"])
+            if tool == "fim_edit":
+                return self.fim_edit(
+                    tool_input["path"],
+                    tool_input["prefix"],
+                    tool_input["suffix"],
+                    tool_input["middle"],
+                )
             if tool == "list_files":
                 return self.list_files(tool_input["path"])
             if tool == "search_files":
@@ -68,9 +75,38 @@ class ToolRunner:
             file_path = self._resolve_inside_root(path)
         except ValueError as exc:
             return ToolResult("write_file", False, str(exc))
+        if file_path.exists():
+            return ToolResult(
+                "write_file",
+                False,
+                "write_file can only create new files. Use fim_edit for existing files.",
+            )
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(content, encoding="utf-8")
         return ToolResult("write_file", True, f"Wrote {path}")
+
+    def fim_edit(self, path: str, prefix: str, suffix: str, middle: str) -> ToolResult:
+        try:
+            file_path = self._resolve_inside_root(path)
+        except ValueError as exc:
+            return ToolResult("fim_edit", False, str(exc))
+        if not file_path.is_file():
+            return ToolResult("fim_edit", False, f"Not a file: {path}")
+
+        original = file_path.read_text(encoding="utf-8")
+        start = original.find(prefix)
+        if start == -1:
+            return ToolResult("fim_edit", False, "PREFIX not found in target file.")
+
+        middle_start = start + len(prefix)
+        suffix_start = original.find(suffix, middle_start)
+        if suffix_start == -1:
+            return ToolResult("fim_edit", False, "SUFFIX not found after PREFIX in target file.")
+
+        replacement = prefix + middle + suffix
+        updated = original[:start] + replacement + original[suffix_start + len(suffix) :]
+        file_path.write_text(updated, encoding="utf-8")
+        return ToolResult("fim_edit", True, f"Applied FIM edit to {path}")
 
     def list_files(self, path: str) -> ToolResult:
         try:

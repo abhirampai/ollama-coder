@@ -7,8 +7,12 @@ from .tools import ToolResult
 
 
 TOOL_DESCRIPTIONS = {
+    "fim_edit": (
+        '- fim_edit: {"path":"relative/path","prefix":"exact code before insertion",'
+        '"suffix":"exact code after insertion","middle":"ONLY inserted replacement code"}'
+    ),
     "read_file": '- read_file: {"path":"relative/path"}',
-    "write_file": '- write_file: {"path":"relative/path","content":"full new file content"}',
+    "write_file": '- write_file: {"path":"relative/path","content":"full new file content for a NEW file only"}',
     "list_files": '- list_files: {"path":"relative/path"}',
     "search_files": '- search_files: {"query":"text to find"}',
     "run_command": '- run_command: {"cmd":"command to run"}',
@@ -32,6 +36,7 @@ MODE_INSTRUCTIONS = {
     "edit": (
         "Mode: edit.\n"
         "Make the requested changes. After editing code, run a relevant check or test when possible. "
+        "For existing files, use fim_edit only. Use write_file only for brand-new files. "
         "If the user asks about this repo, this project, or the codebase, inspect the project root. "
         "If a required detail is missing after inspection, ask a question before changing files."
     ),
@@ -48,6 +53,9 @@ Rules:
 - Always choose one tool when more information is needed.
 - Break tasks into small steps.
 - Use only paths inside the project root.
+- Never rewrite an existing file. Existing-file edits MUST use fim_edit.
+- In fim_edit, middle must contain only the replacement code between prefix and suffix.
+- Do not repeat prefix or suffix inside middle.
 - Treat "this repo", "the repo", "this project", and "the codebase" as the current project root.
 - Continue using tools until the task is genuinely complete.
 - Do not return final after inspecting only one thing unless the task is clearly answered.
@@ -59,7 +67,7 @@ Question response format:
 {"type":"question","question":"Which test command should I use?"}
 
 Plan response format:
-{"type":"plan","summary":"Add a test runner integration.","steps":["Inspect the CLI entrypoint.","Add a run_tests tool.","Cover it with tests."]}
+{"type":"plan","steps":["Inspect the CLI entrypoint.","Add a run_tests tool.","Cover it with tests."],"files":["ollama_coder/__main__.py"],"edits":[{"file":"ollama_coder/__main__.py","intent":"Add CLI flag","location_hint":"build_parser"}]}
 
 Final response format:
 {"type":"final","message":"Task completed"}

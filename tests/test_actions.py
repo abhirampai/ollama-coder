@@ -47,11 +47,22 @@ class ValidateActionTest(unittest.TestCase):
 
     def test_accepts_plan_action(self):
         result = validate_action(
-            '{"type":"plan","summary":"Do it safely.","steps":["Inspect files.","Run tests."]}'
+            '{"type":"plan","steps":["Inspect files.","Run tests."],'
+            '"files":["README.md"],'
+            '"edits":[{"file":"README.md","intent":"Update docs","location_hint":"Quick Start"}]}'
         )
 
         self.assertTrue(result.ok)
         self.assertEqual(result.action["type"], "plan")
+
+    def test_accepts_fim_edit_tool_action(self):
+        result = validate_action(
+            '{"type":"tool","tool":"fim_edit","input":{'
+            '"path":"app.py","prefix":"def f():\\n","middle":"    return 1\\n","suffix":"\\n"}}'
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(result.action["tool"], "fim_edit")
 
 
 if __name__ == "__main__":

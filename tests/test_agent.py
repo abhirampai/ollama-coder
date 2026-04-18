@@ -91,7 +91,9 @@ class LocalCodeAgentTest(unittest.TestCase):
     def test_plan_action_returns_formatted_plan(self):
         llm = ScriptedLLM(
             [
-                '{"type":"plan","summary":"Add the feature.","steps":["Inspect the CLI.","Add tests."]}',
+                '{"type":"plan","steps":["Inspect the CLI.","Add tests."],'
+                '"files":["ollama_coder/__main__.py"],'
+                '"edits":[{"file":"ollama_coder/__main__.py","intent":"Update CLI","location_hint":"build_parser"}]}',
             ]
         )
 
@@ -104,8 +106,8 @@ class LocalCodeAgentTest(unittest.TestCase):
             )
             result = agent.run("plan the feature", on_event=events.append)
 
-        self.assertIn("Add the feature.", result)
         self.assertIn("1. Inspect the CLI.", result)
+        self.assertIn("Files: ollama_coder/__main__.py", result)
         self.assertEqual(events[-1].kind, "plan")
 
     def test_session_context_is_included_in_prompt(self):
@@ -197,7 +199,8 @@ class LocalCodeAgentTest(unittest.TestCase):
     def test_edit_mode_rejects_plan_action(self):
         llm = ScriptedLLM(
             [
-                '{"type":"plan","summary":"Inspect files.","steps":["Read README."]}',
+                '{"type":"plan","steps":["Read README."],"files":["README.md"],'
+                '"edits":[{"file":"README.md","intent":"Inspect docs","location_hint":"top"}]}',
                 '{"type":"final","message":"I need to inspect files before editing."}',
             ]
         )

@@ -6,7 +6,7 @@ from typing import Any
 
 
 READ_ONLY_TOOLS = {"read_file", "list_files", "search_files"}
-EDIT_TOOLS = READ_ONLY_TOOLS | {"write_file", "run_command"}
+EDIT_TOOLS = READ_ONLY_TOOLS | {"fim_edit", "write_file", "run_command"}
 MODE_TOOLS = {
     "ask": READ_ONLY_TOOLS,
     "plan": READ_ONLY_TOOLS,
@@ -71,15 +71,27 @@ def validate_action(text: str, allowed_tools: set[str] | None = None) -> Validat
         return ValidationResult(ok=True, action={"type": "question", "question": question})
 
     if action_type == "plan":
-        summary = action.get("summary")
         steps = action.get("steps")
-        if not isinstance(summary, str) or not summary.strip():
-            return ValidationResult(ok=False, error="Plan action requires a non-empty summary.")
+        files = action.get("files")
+        edits = action.get("edits")
         if not isinstance(steps, list) or not steps:
             return ValidationResult(ok=False, error="Plan action requires a non-empty steps list.")
         if not all(isinstance(step, str) and step.strip() for step in steps):
             return ValidationResult(ok=False, error="Every plan step must be a non-empty string.")
-        return ValidationResult(ok=True, action={"type": "plan", "summary": summary, "steps": steps})
+        if not isinstance(files, list) or not all(isinstance(file, str) and file.strip() for file in files):
+            return ValidationResult(ok=False, error="Plan action requires a files list of strings.")
+        if not isinstance(edits, list):
+            return ValidationResult(ok=False, error="Plan action requires an edits list.")
+        for edit in edits:
+            if not isinstance(edit, dict):
+                return ValidationResult(ok=False, error="Every plan edit must be an object.")
+            error = _require_strings(edit, "file", "intent", "location_hint")
+            if error:
+                return ValidationResult(ok=False, error=f"Invalid plan edit: {error}")
+        return ValidationResult(
+            ok=True,
+            action={"type": "plan", "steps": steps, "files": files, "edits": edits},
+        )
 
     tool = action.get("tool")
     if tool not in ALLOWED_TOOLS:
@@ -104,6 +116,8 @@ def _validate_tool_input(tool: str, tool_input: dict[str, Any]) -> str | None:
         return _require_strings(tool_input, "path")
     if tool == "write_file":
         return _require_strings(tool_input, "path", "content")
+    if tool == "fim_edit":
+        return _require_strings(tool_input, "path", "prefix", "suffix", "middle")
     if tool == "list_files":
         return _require_strings(tool_input, "path")
     if tool == "search_files":
