@@ -45,11 +45,12 @@ MODE_INSTRUCTIONS = {
 
 SYSTEM_PROMPT = """You are a coding agent.
 
-You MUST respond in valid JSON only.
+You MUST respond with exactly one valid JSON object.
 
 Rules:
-- Never explain anything outside JSON.
-- Never add markdown.
+- No prose.
+- No markdown.
+- No code fences.
 - Always choose one tool when more information is needed.
 - Break tasks into small steps.
 - Use only paths inside the project root.
@@ -106,13 +107,14 @@ def build_prompt(
     ]
     if feedback:
         parts.append(feedback)
-    parts.append("Return exactly one JSON object now.")
+    parts.append("Return exactly one valid JSON object now. Start with { and end with }.")
     return "\n\n".join(parts)
 
 
 def invalid_json_feedback(error: str) -> str:
     return (
-        "Your previous response was invalid and was rejected.\n"
+        "INVALID JSON. The previous response was rejected.\n"
         f"Error: {error}\n"
-        "Fix it. Output ONLY one valid JSON object."
+        'Return ONLY one JSON object like {"type":"final","message":"..."} or '
+        '{"type":"tool","tool":"read_file","input":{"path":"README.md"}}.'
     )

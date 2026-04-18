@@ -37,6 +37,7 @@ class OllamaClientTest(unittest.TestCase):
         self.assertEqual(captured["url"], "http://localhost:11434/v1/chat/completions")
         self.assertEqual(captured["body"]["messages"][0]["content"], "hello")
         self.assertFalse(captured["body"]["stream"])
+        self.assertEqual(captured["body"]["response_format"], {"type": "json_object"})
         self.assertEqual(captured["timeout"], 30.0)
 
     def test_uses_configured_timeout(self):

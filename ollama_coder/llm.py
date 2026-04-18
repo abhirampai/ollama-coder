@@ -21,6 +21,7 @@ class OllamaClient:
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
+            "response_format": {"type": "json_object"},
             "temperature": self.temperature,
             "top_p": self.top_p,
             "extra_body": {
